@@ -68,6 +68,14 @@ export function textW(ctx, s, size, body = false) {
   return ctx.measureText(String(s)).width;
 }
 
+/** Recorta ``s`` (con "…") para que quepa en ``maxW`` px con la fuente pixel. */
+export function fitStr(ctx, s, size, maxW) {
+  s = String(s);
+  if (textW(ctx, s, size) <= maxW) return s;
+  while (s.length > 1 && textW(ctx, s + ".", size) > maxW) s = s.slice(0, -1);
+  return s + ".";
+}
+
 export const note = (ctx, s, color, x, y, opts = {}) =>
   text(ctx, s, opts.size || C.FONT_SIZE_BODY, color, x, y, { shadow: C.INK_BG2, ...opts, body: true });
 

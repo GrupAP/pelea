@@ -3,7 +3,7 @@
 // pero TOCABLES: cada pantalla declara sus botones en el registro UI.
 import { CONFIG as C, ARENAS, AVATARES, ARENA_IDS, AVATAR_IDS, MODO_IDS, SPECIALS } from "./data.js";
 import { W, H, PX, IMG, rgb, fill, rect, text, note, panel, border, segBar, triangle, rule,
-         heading, backdrop, labelFit, blit, button, pulse, wrap, textW } from "./gfx.js";
+         heading, backdrop, labelFit, blit, button, pulse, wrap, textW, fitStr } from "./gfx.js";
 import { SEL_SECS } from "./game.js";
 
 // ============================================================ logo de bloques
@@ -90,35 +90,48 @@ export function drawTitle(ctx, ui, st) {
   rule(ctx, W / 2, r.bottom + 8, logoSize(10)[0], C.ELECTRIC);
   const bw = 400, bx = W / 2 - bw / 2;
   const items = [
-    ["RETAR A UN AMIGO", "host", "Te damos un link: mándalo y a pelear"],
+    ["RETAR A UN AMIGO", "host", "Crea una sala y mándale el link"],
     ["PELEA RAPIDA", "quick", "Contra quien esté conectado ahora"],
     ["ENTRENAR VS CPU", "cpu", "Practica contra la máquina"],
   ];
   items.forEach(([label, act, sub], i) => {
     button(ctx, ui, bx, 186 + i * 74, bw, 62, label, act, { focus: st.sel === i, sub, size: 16, id: i });
   });
-  // fila inferior: nombre, control, sonido, ayuda
-  const y = 412;
-  const chips = [
-    [`NOMBRE: ${st.name}`, "name"],
-    [st.input === "body" ? "CONTROL: CUERPO" : "CONTROL: DEDOS", "input"],
-    [st.sound ? "SONIDO: SI" : "SONIDO: NO", "sound"],
-    ["COMO SE JUEGA", "help"],
-  ];
-  let x = W / 2 - 300;
-  const widths = [180, 180, 130, 160];
-  chips.forEach(([label, act], i) => {
-    const w = widths[i];
-    const on = st.sel === 3 + i;
-    panel(ctx, x - 20, y, w + 20, 34, on ? C.INK_PANEL2 : C.INK_BG, on ? C.ELECTRIC : C.INK_LINE);
-    text(ctx, label, 8, on ? C.ELECTRIC : C.WHITE, x - 10 + w / 2, y + 17, { anchor: "center" });
-    ui.zone(x - 20, y, w + 20, 34, act, 3 + i);
-    x += w + 32;
-  });
-  note(ctx, `${nice(AVATARES[left].nombre)} · ${nice(AVATARES[left].origin)}`, C.MUTED, 16, H - 40, { size: 24 });
-  note(ctx, `${nice(AVATARES[right].nombre)} · ${nice(AVATARES[right].origin)}`, C.MUTED, W - 16, H - 40, { size: 24, anchor: "topright" });
+  // ajustes: cuatro fichas (rótulo chico + valor) del mismo ancho que los botones
+  settingsRow(ctx, ui, bx, 412, bw, [
+    ["TU NOMBRE", st.name, "name"],
+    ["CONTROL", st.input === "body" ? "CAMARA" : "DEDOS", "input"],
+    ["SONIDO", st.sound ? "SI" : "NO", "sound"],
+    ["AYUDA", "CONTROLES", "help"],
+  ], st.sel, 3);
+  caption(ctx, AVATARES[left], 12, false);
+  caption(ctx, AVATARES[right], W - 12, true);
   if (st.notice) hudNotice(ctx, st.notice);
-  note(ctx, "Sin instalar nada · también juega contra la versión de escritorio", C.MUTED_DK, W / 2, H - 24, { anchor: "center", size: 20, shadow: null });
+}
+
+/** Placa con el nombre de la leyenda del retrato (sobre el busto, legible). */
+function caption(ctx, av, x, right) {
+  // la fuente pixel no trae mayúsculas acentuadas (sí la Ñ)
+  const name = av.nombre.toUpperCase().normalize("NFD").replace(/(?!\u0303)[\u0300-\u036f]/g, "").normalize("NFC");
+  const from = nice(av.origin);
+  const w = Math.max(textW(ctx, name, 8), textW(ctx, from, 20, true)) + 20, h = 40, y = H - h - 12;
+  const x0 = right ? x - w : x;
+  fill(ctx, C.INK_BG2, x0, y, w, h, 0.85);
+  fill(ctx, right ? C.RED : C.ELECTRIC, right ? x0 + w - PX : x0, y, PX, h);
+  text(ctx, name, 8, C.WHITE, x0 + 10, y + 8);
+  note(ctx, from, C.MUTED, x0 + 10, y + 18, { size: 20, shadow: null });
+}
+
+/** Fila de fichas de ajuste: [rótulo, valor, acción]; ids desde ``id0``. */
+function settingsRow(ctx, ui, x0, y, total, chips, sel, id0) {
+  const gap = 8, w = Math.floor((total - gap * (chips.length - 1)) / chips.length), h = 44;
+  chips.forEach(([cap, val, act], i) => {
+    const x = x0 + i * (w + gap), on = sel === id0 + i;
+    panel(ctx, x, y, w, h, on ? C.INK_PANEL2 : C.INK_BG, on ? C.ELECTRIC : C.INK_LINE);
+    text(ctx, cap, 8, C.MUTED, x + w / 2, y + 14, { anchor: "center" });
+    text(ctx, fitStr(ctx, val, 8, w - 12), 8, on ? C.ELECTRIC : C.WHITE, x + w / 2, y + 31, { anchor: "center" });
+    ui.zone(x, y, w, h, act, id0 + i);
+  });
 }
 
 export function hudNotice(ctx, s, color = C.RED) {
@@ -143,12 +156,12 @@ export function drawHost(ctx, ui, st, drawPreview) {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(st.qr, 304, 88, 136, 136);
     }
-    note(ctx, "Pásale este link a tu rival:", C.WHITE, 48, 156, { size: 24 });
-    note(ctx, st.linkShort, C.ELECTRIC, 48, 182, { size: 24 });
-    const bw = 196;
-    button(ctx, ui, 48, 248, bw, 52, st.copied ? "COPIADO!" : "COPIAR LINK", "copy", { focus: st.sel === 0, size: 8, id: 0 });
-    button(ctx, ui, 48 + bw + 8, 248, bw, 52, "COMPARTIR", "share", { focus: st.sel === 1, size: 8, id: 1, accent: C.GOOD });
-    note(ctx, "Escanea el QR con otro teléfono", C.MUTED, 48, 312, { size: 20 });
+    note(ctx, "Mándale el link", C.WHITE, 48, 152, { size: 24 });
+    note(ctx, "o que escanee el QR.", C.MUTED, 48, 176, { size: 24 });
+    note(ctx, st.linkShort, C.ELECTRIC, 48, 236, { size: 24 });
+    const bw = 194;
+    button(ctx, ui, 48, 272, bw, 48, st.copied ? "COPIADO" : "COPIAR LINK", "copy", { focus: st.sel === 0, size: 8, id: 0 });
+    button(ctx, ui, 48 + bw + 8, 272, bw, 48, "COMPARTIR", "share", { focus: st.sel === 1, size: 8, id: 1, accent: C.GOOD });
   } else {
     text(ctx, "PELEA RAPIDA", 24, C.ELECTRIC, 48, 100, { shadow: C.INK_BG2 });
     note(ctx, "Te emparejamos con la próxima persona", C.WHITE, 48, 150, { size: 24 });
@@ -158,10 +171,10 @@ export function drawHost(ctx, ui, st, drawPreview) {
   // estado de conexión
   const dots = ".".repeat(1 + (Math.floor(st.anim * 2) % 3));
   const [label, col] = st.status;
-  text(ctx, label + (st.waiting ? dots : ""), 8, col, 48, 352);
-  const sparY = 380;
-  button(ctx, ui, 48, sparY, 392, 46, "MIENTRAS: SPARRING CPU", "spar", { focus: st.sel === 2, size: 8, id: 2, accent: C.ORANGE });
-  button(ctx, ui, 48, sparY + 52, 392, 36, "SALIR", "back", { focus: st.sel === 3, size: 8, id: 3, fill: C.INK_BG });
+  text(ctx, label + (st.waiting ? dots : ""), 8, col, 48, 342);
+  const sparY = 370;
+  button(ctx, ui, 48, sparY, 392, 48, "PRACTICAR CON LA CPU MIENTRAS", "spar", { focus: st.sel === 2, size: 8, id: 2, accent: C.ORANGE });
+  button(ctx, ui, 48, sparY + 56, 392, 36, "SALIR", "back", { focus: st.sel === 3, size: 8, id: 3, fill: C.INK_BG });
 
   // panel derecho: tú, en vivo
   panel(ctx, 480, 64, 456, 420, C.INK_BG2, C.INK_LINE);
@@ -196,8 +209,13 @@ export function drawJoin(ctx, ui, st) {
   const p = 0.5 + 0.5 * pulse(st.anim, 2);
   button(ctx, ui, W / 2 - 200, 232, 400, 84, "ENTRAR AL RING", "enter", { focus: true, size: 24, accent: [Math.round(217 + 38 * p), 179, 57] });
   button(ctx, ui, W / 2 - 200, 330, 400, 40, st.input === "body" ? "CONTROL: CUERPO (CAMARA)" : "CONTROL: DEDOS (SIN CAMARA)", "input", { size: 8 });
-  note(ctx, "Aléjate ~2 m de la cámara: que se te vea de cuerpo entero.", C.WHITE, W / 2, 392, { anchor: "center", size: 24 });
-  note(ctx, "Tu video no se graba: solo tu silueta viaja a tu rival.", C.MUTED, W / 2, 418, { anchor: "center", size: 20 });
+  if (st.input === "body") {
+    note(ctx, "Aléjate unos 2 metros: que se te vea de cuerpo entero.", C.WHITE, W / 2, 392, { anchor: "center", size: 24 });
+    note(ctx, "Tu video no se graba: solo tu silueta viaja a tu rival.", C.MUTED, W / 2, 418, { anchor: "center", size: 20 });
+  } else {
+    note(ctx, st.touch ? "Peleas con botones en la pantalla." : "Peleas con el teclado: A D, J, K, S.", C.WHITE, W / 2, 392, { anchor: "center", size: 24 });
+    note(ctx, "Con cámara es mejor: tu cuerpo es el control.", C.MUTED, W / 2, 418, { anchor: "center", size: 20 });
+  }
   if (st.notice) hudNotice(ctx, st.notice);
 }
 
@@ -215,15 +233,15 @@ export function drawHelp(ctx, ui) {
   backdrop(ctx);
   heading(ctx, "COMO SE JUEGA");
   const rows = [
-    ["MOVERTE", "Desplázate de lado a lado", "flechas / A D"],
-    ["GOLPE", "Puñetazo o patada rápida", "J  U  K"],
-    ["GOLPE PESADO", "Aún más rápido y comprometido", "L"],
-    ["BLOQUEAR", "Cubre tu cara con las dos manos", "S (mantener)"],
-    ["PARRY", "Sube la guardia justo antes del golpe", "S a tiempo"],
-    ["ESPECIAL", "Barra llena: levanta los dos brazos", "I"],
+    ["MOVERTE", "Da pasos a los lados", "A D o flechas"],
+    ["GOLPE", "Lanza un puño o una patada", "J puño, K patada"],
+    ["GOLPE FUERTE", "Más rápido y estirado: más daño", "L"],
+    ["BLOQUEAR", "Cúbrete la cara con las dos manos", "S (mantén)"],
+    ["PARRY", "Cúbrete justo antes del golpe", "S a tiempo"],
+    ["ESPECIAL", "Con la barra llena, alza los brazos", "I"],
   ];
   text(ctx, "CON TU CUERPO", 8, C.ELECTRIC, 300, 78);
-  text(ctx, "SIN CAMARA", 8, C.ELECTRIC, 720, 78);
+  text(ctx, "CON TECLADO", 8, C.ELECTRIC, 720, 78);
   rows.forEach(([a, b, k], i) => {
     const y = 104 + i * 46;
     text(ctx, a, 16, C.WHITE, 40, y);
@@ -231,7 +249,7 @@ export function drawHelp(ctx, ui) {
     note(ctx, k, C.ELECTRIC, 720, y - 6, { size: 24 });
   });
   note(ctx, "Gana 2 de 3 rounds. Cada leyenda tiene su especial propio.", C.WHITE, W / 2, 392, { anchor: "center", size: 24 });
-  note(ctx, "Pon el teléfono o la laptop a la altura del pecho, a 2 metros.", C.MUTED, W / 2, 420, { anchor: "center", size: 24 });
+  note(ctx, "Cámara a la altura del pecho, a 2 metros. En el celular sin cámara: botones.", C.MUTED, W / 2, 420, { anchor: "center", size: 20 });
   button(ctx, ui, W / 2 - 120, 446, 240, 40, "VOLVER", "back", { focus: true, size: 16 });
 }
 
@@ -398,8 +416,8 @@ export function drawMatchEnd(ctx, ui, st) {
                 ["COUNTERS", "counters"], ["ESPECIALES", "supers"]];
   const x0 = W / 2 - 200;
   panel(ctx, x0, 156, 400, 188, C.INK_PANEL, C.INK_LINE);
-  text(ctx, st.names[0].toUpperCase(), 8, C.ELECTRIC, x0 + 250, 170, { anchor: "midtop" });
-  text(ctx, "RIVAL", 8, C.RED, x0 + 340, 170, { anchor: "midtop" });
+  text(ctx, fitStr(ctx, st.names[0].toUpperCase(), 8, 84), 8, C.ELECTRIC, x0 + 250, 170, { anchor: "midtop" });
+  text(ctx, fitStr(ctx, st.names[1].toUpperCase(), 8, 84), 8, C.RED, x0 + 340, 170, { anchor: "midtop" });
   rows.forEach(([lbl, k], i) => {
     const y = 192 + i * 24;
     text(ctx, lbl, 8, C.MUTED, x0 + 20, y);
@@ -415,11 +433,11 @@ export function drawMatchEnd(ctx, ui, st) {
 
 // ============================================================ táctil en pelea
 /** Botones táctiles (modo DEDOS). Devuelve sus zonas "hold". */
-export function drawTouchPad(ctx, ui, pressed) {
-  const btn = (x, y, w, h, label, act, col = C.WHITE) => {
+export function drawTouchPad(ctx, ui, pressed, superReady = false, anim = 0) {
+  const btn = (x, y, w, h, label, act, col = C.WHITE, dim = false) => {
     const on = pressed.has(act);
     ctx.save();
-    ctx.globalAlpha = on ? 0.9 : 0.55;
+    ctx.globalAlpha = on ? 0.9 : dim ? 0.25 : 0.55;
     panel(ctx, x, y, w, h, on ? col : C.INK_BG2, col);
     ctx.restore();
     text(ctx, label, label.length > 2 ? 8 : 16, on ? C.INK_BG2 : col, x + w / 2, y + h / 2, { anchor: "center" });
@@ -431,7 +449,20 @@ export function drawTouchPad(ctx, ui, pressed) {
   btn(W - 316, y, 92, 92, "PUÑO", "punch", C.ELECTRIC);
   btn(W - 216, y, 92, 92, "PATADA", "kick", C.ORANGE);
   btn(W - 116, y, 104, 92, "GUARDIA", "guard", C.CYAN);
-  btn(W - 116, y - 66, 104, 56, "ESPECIAL", "special", C.RED);
+  const lit = superReady && pulse(anim, 3) > 0.5;
+  btn(W - 116, y - 66, 104, 56, "ESPECIAL", "special", lit ? C.ELECTRIC : C.RED, !superReady);
+}
+
+/** Botón de pausa (abre "¿salir?"): imprescindible en el celular, sin tecla ESC. */
+export function drawPauseButton(ctx, ui) {
+  const w = 44, h = 32, x = W / 2 - w / 2, y = H - h - 8;
+  ctx.save();
+  ctx.globalAlpha = 0.6;
+  panel(ctx, x, y, w, h, C.INK_BG2, C.INK_LINE);
+  ctx.restore();
+  fill(ctx, C.WHITE, x + 15, y + 9, 4, 14);
+  fill(ctx, C.WHITE, x + 25, y + 9, 4, 14);
+  ui.zone(x - 8, y - 8, w + 16, h + 16, "pause");
 }
 
 export function drawQuitOverlay(ctx, ui) {

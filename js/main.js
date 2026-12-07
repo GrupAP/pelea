@@ -30,6 +30,7 @@ const store = {
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
 const cleanCode = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+const MENU_PHASES = new Set(["TITLE", "HOST", "JOIN", "HELP", "MATCH_END"]);
 const FUN_NAMES = ["RETADOR", "TIGRE", "COLOSO", "RAYO", "CONDOR", "PUMA", "VOLCAN", "TORO"];
 
 // ------------------------------------------------------------------ lienzo
@@ -57,6 +58,8 @@ const app = {
   input: store.get("input", "body"),   // "body" (cámara) | "fingers" (teclado/táctil)
   name: store.get("name", FUN_NAMES[Math.floor(Math.random() * FUN_NAMES.length)]),
   sound: store.get("sound", true),
+  // pantalla táctil: botones en pelea; con teclado/mouse no estorban
+  touch: !!window.matchMedia?.("(pointer: coarse)").matches,
   sel: 0,
   notice: null, noticeUntil: 0,
   vision: null, visionState: "off",    // off | loading | ready | failed
@@ -79,7 +82,7 @@ if (Q.get("name")) app.name = Q.get("name").toUpperCase().slice(0, 12);
 const game = new Game({ name: app.name, sfx: (k) => audio.play(k) });
 game.auto = app.auto;
 game.autoRematch = app.auto;
-window.__peleap = { app, game, version: "web-1" };
+window.__peleap = { app, game, act, version: "web-1" };
 let myBrain = app.autoplay ? new BotBrain(app.puppet, app.autoplay, 7) : null;
 
 function notice(msg, secs = 3.5) { app.notice = msg; app.noticeUntil = performance.now() / 1000 + secs; }
@@ -277,6 +280,7 @@ async function act(a) {
     return leaveToTitle();
   }
   if (a === "ready") return game.setReady(t);
+  if (a === "pause") { if (MATCH_PHASES.has(p)) game.quitPrompt = true; return; }
   if (a === "rematch") { if (game.training && app.bot) app.bot.game.rematch(t); return game.rematch(t); }
   if (a === "clip") return makeClip();
   if (a === "quit:yes") return leaveToTitle();
@@ -309,6 +313,7 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "KeyD" && e.shiftKey) { app.debug = !app.debug; return; }
   if (e.code === "KeyF") { toggleFullscreen(); return; }
   if (KEYMAP[e.code] && (p === PH.FIGHT || p === PH.HOST || p === PH.COUNTDOWN)) {
+    app.touch = false;                          // juega con teclado: fuera botones
     fingerPress(KEYMAP[e.code], true, t);
     e.preventDefault();
     return;
@@ -373,6 +378,7 @@ function toLogical(e) {
 }
 view.addEventListener("pointerdown", (e) => {
   audio.unlock();
+  if (e.pointerType === "touch") app.touch = true;
   view.setPointerCapture?.(e.pointerId);
   const [x, y] = toLogical(e);
   const z = ui.hit(x, y);
@@ -523,7 +529,7 @@ function compose(t) {
                                   notice: t < app.noticeUntil ? app.notice : null });
   }
   if (p === PH.HELP) return S.drawHelp(ctx, ui);
-  if (p === PH.JOIN) return S.drawJoin(ctx, ui, { anim: t, code: app.code, input: app.input, notice: t < app.noticeUntil ? app.notice : null });
+  if (p === PH.JOIN) return S.drawJoin(ctx, ui, { anim: t, code: app.code, input: app.input, touch: app.touch, notice: t < app.noticeUntil ? app.notice : null });
   if (p === PH.HOST) {
     const n = app.pendingNet;
     const status = !n ? ["SIN CONEXION", C.BAD] : !n.connected ? ["CONECTANDO AL SERVIDOR", C.MUTED]
@@ -532,7 +538,9 @@ function compose(t) {
     S.drawHost(ctx, ui, {
       anim: t, code: app.code, qr: app.qr, quick: app.quick, copied: t < app.copied, sel: app.sel,
       linkShort: link.length > 34 ? link.slice(0, 33) + "…" : link, status, waiting: !n || n.players < 2,
-      calib: app.input === "body" ? game.calib : [true, "Modo dedos: flechas, J U K L, S, I", 1], checklist: game.checklist,
+      calib: app.input === "body" ? game.calib
+        : [true, app.touch ? "Sin cámara: peleas con botones" : "Prueba: A D moverte, J golpe, S guardia", 1],
+      checklist: game.checklist,
       footer: t < app.noticeUntil ? app.notice : null,
     }, drawPreview);
     return;
@@ -564,8 +572,11 @@ function compose(t) {
   if (p === PH.FIGHT) {
     drawEffects(t);
     hud.hitFlash(ctx, (game.me.flashUntil - t) / 0.25);
-    if (app.input === "fingers" && !myBrain) S.drawTouchPad(ctx, ui, app.held);
-    else note(ctx, app.input === "body" ? "ESC: salir" : "", C.MUTED_DK, 10, H - 24, { size: 20 });
+    if (app.input === "fingers" && !myBrain && app.touch) S.drawTouchPad(ctx, ui, app.held, game.me.superReady, t);
+    else if (app.input === "fingers" && !myBrain) {
+      note(ctx, "A D mover · J puño · K patada · L fuerte · S guardia · I especial", C.MUTED_DK, 10, H - 24, { size: 20, shadow: null });
+    }
+    if (!game.quitPrompt) S.drawPauseButton(ctx, ui);
   } else if (p === PH.COUNTDOWN) {
     const el = t - game.countdownStart;
     if (el < C.COUNTDOWN_SECS) hud.countdown(ctx, String(C.COUNTDOWN_SECS - Math.floor(el)), 1 + (1 - (el % 1)) * 0.3);
@@ -709,8 +720,9 @@ function frame() {
     if (game.phase === PH.HOST && app.sparring) { /* sparring: la escena de pelea se dibuja abajo */ }
   }
   const p = game.phase;
-  const inMatch = MATCH_PHASES.has(p);
-  if (inMatch !== app.inMatch) { app.inMatch = inMatch; document.body.classList.toggle("inmatch", inMatch); }
+  // botón de pantalla completa solo en menús (en pelea y selección estorba)
+  const menu = MENU_PHASES.has(p);
+  if (menu !== app.menu) { app.menu = menu; document.body.classList.toggle("menu", menu); }
   if (!(game.feel.hitstopped(t) && p === PH.FIGHT)) {
     compose(t);
     if (p === PH.FIGHT) app.replay.push(sceneCv, t);

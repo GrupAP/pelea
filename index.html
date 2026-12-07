@@ -16,24 +16,30 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <style>
-  html, body { margin: 0; height: 100%; background: #080b18; overflow: hidden; touch-action: none;
+  html, body { margin: 0; height: 100%; background: #0d1224; overflow: hidden; touch-action: none;
     -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   body { display: flex; align-items: center; justify-content: center; }
   #view { display: block; background: #0d1224; }
-  #fs { position: fixed; right: 8px; bottom: 8px; width: 34px; height: 34px; border: 2px solid #585064;
-    background: #0d1224cc; color: #eae4d6; font: 14px monospace; cursor: pointer; opacity: .55; z-index: 2; }
-  #fs:hover { opacity: 1; }
-  :fullscreen #fs, body.inmatch #fs { display: none; }
-  #rotate { display: none; position: fixed; inset: auto 0 0 0; padding: 10px; text-align: center;
-    font: 18px monospace; color: #d9b339; background: #080b18e6; z-index: 3; }
-  body.portrait #rotate { display: block; }
+  #fs { position: fixed; right: 10px; top: 10px; width: 36px; height: 36px; padding: 0; border: 2px solid #585064;
+    background: #0d1224cc; cursor: pointer; opacity: .5; z-index: 2; display: grid; place-items: center; }
+  #fs:hover, #fs:focus-visible { opacity: 1; border-color: #d9b339; }
+  #fs svg { width: 18px; height: 18px; shape-rendering: crispEdges; }
+  :fullscreen #fs, body:not(.menu) #fs { display: none; }
+  #rotate { display: none; position: fixed; inset: 0; z-index: 3; place-content: center; gap: 18px; text-align: center;
+    font: 22px/1.4 PeleapBody, monospace; color: #eae4d6; background: #0d1224; padding: 24px; }
+  #rotate b { font: 16px PeleapPixel, monospace; color: #d9b339; letter-spacing: 1px; }
+  #rotate .phone { width: 44px; height: 76px; margin: 0 auto; border: 4px solid #eae4d6; animation: tilt 2.4s steps(4) infinite; }
+  @keyframes tilt { 0%, 30% { transform: rotate(0deg); } 60%, 100% { transform: rotate(-90deg); } }
+  body.portrait #rotate { display: grid; }
   noscript { color: #eae4d6; font: 18px monospace; padding: 24px; }
 </style>
 </head>
 <body>
 <canvas id="view" width="960" height="540" aria-label="PeleAP"></canvas>
-<button id="fs" title="Pantalla completa (F)">⛶</button>
-<div id="rotate">Gira el teléfono 🔄 para pelear en horizontal</div>
+<button id="fs" title="Pantalla completa (F)" aria-label="Pantalla completa">
+  <svg viewBox="0 0 9 9" fill="#eae4d6" aria-hidden="true"><path d="M0 0h3v1H1v2H0zM6 0h3v3H8V1H6zM0 6h1v2h2v1H0zM8 6h1v3H6V8h2z"/></svg>
+</button>
+<div id="rotate"><div class="phone"></div><b>GIRA EL TELEFONO</b><span>Se pelea en horizontal</span></div>
 <noscript>PeleAP necesita JavaScript.</noscript>
 <script type="module" src="js/main.js"></script>
 <script>
