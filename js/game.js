@@ -165,6 +165,18 @@ export class Game {
     if (this.mode in C.PARTY_MODES) this.sel.mode = this.mode;
     this.go(PH.WAIT, now);
   }
+  /** El relay nos dio una sesión NUEVA (se reinició o venció la gracia): los
+   *  roles pueden haber cambiado, así que la pelea en curso ya no vale. Se
+   *  vuelve a esperar con estado limpio y la selección arranca de nuevo con
+   *  los roles nuevos, igual en ambos lados (también en el .exe). */
+  sessionLost(now) {
+    this._resetOpp();
+    this.meReady = this.oppReady = false;
+    this.rtt = null;
+    this.sel = new flow.Seleccion(false);
+    if (this.mode in C.PARTY_MODES) this.sel.mode = this.mode;
+    this.go(PH.WAIT, now);
+  }
   leave(now, dest = PH.TITLE) {
     if (this.net) this.net.stop();
     this.net = null;
@@ -284,7 +296,14 @@ export class Game {
       const t = ev.type;
       if (ev.seq !== undefined && RELIABLE.has(t) && !this.dedup.check([this.net.role, t, ev.seq])) continue;
       if (t === "sel") this.sel.aplicar(ev);
-      else if (t === "flow") {
+      else if (t === "welcome") {
+        // el 1er welcome de una conexión no cuenta: solo una sesión NUEVA
+        // en una conexión que ya tenía una (relay reiniciado) invalida la pelea
+        if (this._welcomedNet === this.net && ev.resumed === false && !LOCAL.has(this.phase) && this.phase !== PH.WAIT) {
+          this.sessionLost(now);
+        }
+        this._welcomedNet = this.net;
+      } else if (t === "flow") {
         const dest = flow.flowValido(ev);
         if (dest && !this.sel.autoridad && [PH.MODE_SEL, PH.AVATAR_SEL, PH.ARENA_SEL, PH.WAIT, PH.READY].includes(this.phase)) {
           this.gotoSel(dest, now);
