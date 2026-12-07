@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>PeleAP · Pelea con tu cuerpo</title>
+<meta name="description" content="Juego de peleas 1v1 online donde el peleador eres tú: tu cámara te recorta y peleas con golpes de verdad, vestido de una leyenda del Ecuador. Sin instalar nada.">
+<meta name="theme-color" content="#0d1224">
+<meta property="og:title" content="PeleAP · Te retaron a pelear">
+<meta property="og:description" content="Pelea con tu cuerpo, desde el navegador. Abre el link y entra al ring.">
+<meta property="og:image" content="og.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+  html, body { margin: 0; height: 100%; background: #080b18; overflow: hidden; touch-action: none;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body { display: flex; align-items: center; justify-content: center; }
+  #view { display: block; background: #0d1224; }
+  #fs { position: fixed; right: 8px; bottom: 8px; width: 34px; height: 34px; border: 2px solid #585064;
+    background: #0d1224cc; color: #eae4d6; font: 14px monospace; cursor: pointer; opacity: .55; z-index: 2; }
+  #fs:hover { opacity: 1; }
+  :fullscreen #fs, body.inmatch #fs { display: none; }
+  #rotate { display: none; position: fixed; inset: auto 0 0 0; padding: 10px; text-align: center;
+    font: 18px monospace; color: #d9b339; background: #080b18e6; z-index: 3; }
+  body.portrait #rotate { display: block; }
+  noscript { color: #eae4d6; font: 18px monospace; padding: 24px; }
+</style>
+</head>
+<body>
+<canvas id="view" width="960" height="540" aria-label="PeleAP"></canvas>
+<button id="fs" title="Pantalla completa (F)">⛶</button>
+<div id="rotate">Gira el teléfono 🔄 para pelear en horizontal</div>
+<noscript>PeleAP necesita JavaScript.</noscript>
+<script type="module" src="js/main.js"></script>
+<script>
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+</script>
+</body>
+</html>
